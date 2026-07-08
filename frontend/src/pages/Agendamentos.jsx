@@ -1,105 +1,154 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 
-export default function Agendamentos() {
-    const [pacienteId, setPacienteId] = useState('');
-    const [medicoId, setMedicoId] = useState('');
-    const [dataHorario, setDataHorario] = useState('');
-    
+const Agendamentos = () => {
     const [consultas, setConsultas] = useState([]);
-    const [mensagem, setMensagem] = useState('');
-    
+    const [formData, setFormData] = useState({
+        paciente_id: '',
+        medico_id: '',
+        data_horario: ''
+    });
+    const [mensagem, setMensagem] = useState({ texto: '', tipo: '' });
     const navigate = useNavigate();
+    
+    const token = localStorage.getItem('token');
+    const papelUsuario = localStorage.getItem('papel'); // Lendo o papel do usuário
 
     const carregarConsultas = async () => {
-        const token = localStorage.getItem('token');
-        if (!token) return navigate('/');
-
         try {
-            const resposta = await axios.get('http://localhost:3000/consultas', {
+            const response = await axios.get('http://localhost:3000/consultas', {
                 headers: { Authorization: `Bearer ${token}` }
             });
-            setConsultas(resposta.data);
+            setConsultas(response.data);
         } catch (error) {
-            console.error("Erro ao carregar consultas");
+            if (error.response?.status === 401) navigate('/');
         }
     };
 
     useEffect(() => {
-        carregarConsultas();
-    }, [navigate]);
+        if (!token) {
+            navigate('/');
+        } else {
+            carregarConsultas();
+        }
+    }, [navigate, token]);
 
-    const agendar = async (e) => {
+    const handleInputChange = (e) => {
+        setFormData({ ...formData, [e.target.name]: e.target.value });
+    };
+
+    const handleAgendar = async (e) => {
         e.preventDefault();
-        const token = localStorage.getItem('token');
-        
         try {
-            await axios.post('http://localhost:3000/consultas/agendar', {
-                paciente_id: pacienteId,
-                medico_id: medicoId,
-                data_horario: dataHorario
-            }, {
+            await axios.post('http://localhost:3000/consultas/agendar', formData, {
                 headers: { Authorization: `Bearer ${token}` }
             });
-
-            setMensagem('✅ Consulta agendada com sucesso!');
-            setPacienteId(''); setMedicoId(''); setDataHorario('');
+            setMensagem({ texto: 'Consulta agendada com sucesso!', tipo: 'sucesso' });
+            setFormData({ paciente_id: '', medico_id: '', data_horario: '' });
             carregarConsultas();
-            
+            setTimeout(() => setMensagem({ texto: '', tipo: '' }), 3000);
         } catch (error) {
-            setMensagem('❌ Erro: ' + (error.response?.data?.erro || 'Não foi possível agendar.'));
+            setMensagem({ texto: error.response?.data?.erro || 'Erro ao agendar.', tipo: 'erro' });
         }
     };
 
+    const formatarDataHora = (dataString) => {
+        if (!dataString) return '';
+        const data = new Date(dataString);
+        if (isNaN(data.getTime())) return dataString; 
+        return new Intl.DateTimeFormat('pt-BR', {
+            day: '2-digit', month: '2-digit', year: 'numeric',
+            hour: '2-digit', minute: '2-digit'
+        }).format(data);
+    };
+
     return (
-        <div style={{ padding: '30px', fontFamily: 'sans-serif', maxWidth: '800px', margin: '0 auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h2>Agenda de Consultas</h2>
-                <button onClick={() => navigate('/dashboard')} style={{ padding: '10px', cursor: 'pointer' }}>
-                    Voltar ao Dashboard
-                </button>
-            </div>
+        <div className="min-h-screen bg-slate-50">
+            <header className="bg-white border-b border-slate-200">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+                    <div className="flex items-center gap-4">
+                        <Link to="/dashboard" className="text-slate-400 hover:text-purple-600 transition-colors">
+                            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
+                        </Link>
+                        <h1 className="text-xl font-bold text-slate-800">
+                            {papelUsuario === 'paciente' ? 'Meus Agendamentos' : 'Central de Consultas'}
+                        </h1>
+                    </div>
+                </div>
+            </header>
 
-        
-            <div style={{ backgroundColor: '#f8f9fa', padding: '20px', borderRadius: '8px', marginTop: '20px' }}>
-                <h3>Nova Consulta</h3>
-                {mensagem && <p style={{ fontWeight: 'bold', color: mensagem.includes('✅') ? 'green' : 'red' }}>{mensagem}</p>}
-                
-                <form onSubmit={agendar} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    <input type="number" placeholder="ID do Paciente (Ex: 1 para João)" value={pacienteId} onChange={(e) => setPacienteId(e.target.value)} required style={{ padding: '8px' }} />
-                    <input type="number" placeholder="ID do Médico (Ex: 2 para Dr. Carlos)" value={medicoId} onChange={(e) => setMedicoId(e.target.value)} required style={{ padding: '8px' }} />
-                    <input type="text" placeholder="Data e Hora (Ex: 25/10/2026 14:00)" value={dataHorario} onChange={(e) => setDataHorario(e.target.value)} required style={{ padding: '8px' }} />
-                    <button type="submit" style={{ padding: '10px', backgroundColor: '#ffc107', color: 'black', border: 'none', fontWeight: 'bold', cursor: 'pointer' }}>Marcar Consulta</button>
-                </form>
-            </div>
+            <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+                {mensagem.texto && (
+                    <div className={`p-4 rounded-xl border font-medium text-sm ${mensagem.tipo === 'sucesso' ? 'bg-green-50 border-green-200 text-green-700' : 'bg-red-50 border-red-200 text-red-700'}`}>
+                        {mensagem.texto}
+                    </div>
+                )}
 
+                {/* ESCONDE O FORMULÁRIO SE FOR PACIENTE */}
+                {papelUsuario !== 'paciente' && (
+                    <section className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                        <h2 className="text-lg font-semibold text-slate-800 mb-4">Marcar Nova Consulta</h2>
+                        <form onSubmit={handleAgendar} className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4 items-end">
+                            <div>
+                                <label className="block text-xs font-medium text-slate-500 mb-1">ID do Paciente</label>
+                                <input type="number" name="paciente_id" value={formData.paciente_id} onChange={handleInputChange} required placeholder="Ex: 1" className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none" />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-500 mb-1">ID do Médico</label>
+                                <input type="number" name="medico_id" value={formData.medico_id} onChange={handleInputChange} required placeholder="Ex: 2" className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none" />
+                            </div>
+                            <div className="lg:col-span-1">
+                                <label className="block text-xs font-medium text-slate-500 mb-1">Data e Horário</label>
+                                <input type="datetime-local" name="data_horario" value={formData.data_horario} onChange={handleInputChange} required className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none" />
+                            </div>
+                            <div className="flex justify-end mt-2 lg:col-span-1">
+                                <button type="submit" className="w-full bg-purple-600 hover:bg-purple-700 text-white font-medium py-2 px-6 rounded-lg transition-colors">Agendar</button>
+                            </div>
+                        </form>
+                    </section>
+                )}
 
-            <div style={{ marginTop: '40px' }}>
-                <h3>Consultas Agendadas</h3>
-                <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '10px' }}>
-                    <thead>
-                        <tr style={{ backgroundColor: '#343a40', color: 'white', textAlign: 'left' }}>
-                            <th style={{ padding: '10px', border: '1px solid #ddd' }}>ID</th>
-                            <th style={{ padding: '10px', border: '1px solid #ddd' }}>Paciente</th>
-                            <th style={{ padding: '10px', border: '1px solid #ddd' }}>Médico</th>
-                            <th style={{ padding: '10px', border: '1px solid #ddd' }}>Data/Hora</th>
-                            <th style={{ padding: '10px', border: '1px solid #ddd' }}>Status</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {consultas.map((consulta) => (
-                            <tr key={consulta.id}>
-                                <td style={{ padding: '10px', border: '1px solid #ddd' }}>{consulta.id}</td>
-                                <td style={{ padding: '10px', border: '1px solid #ddd' }}>{consulta.paciente}</td>
-                                <td style={{ padding: '10px', border: '1px solid #ddd' }}>{consulta.medico}</td>
-                                <td style={{ padding: '10px', border: '1px solid #ddd' }}>{consulta.data_horario}</td>
-                                <td style={{ padding: '10px', border: '1px solid #ddd', color: consulta.status === 'Realizada' ? 'green' : 'orange', fontWeight: 'bold' }}>{consulta.status}</td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
+                <section className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                    <div className="p-6 border-b border-slate-200">
+                        <h2 className="text-lg font-semibold text-slate-800">
+                            {papelUsuario === 'paciente' ? 'Minhas Próximas Consultas' : 'Agenda da Clínica'}
+                        </h2>
+                    </div>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                            <thead>
+                                <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider">
+                                    <th className="p-4 font-medium">Data e Hora</th>
+                                    <th className="p-4 font-medium">Paciente</th>
+                                    <th className="p-4 font-medium">Médico Responsável</th>
+                                    <th className="p-4 font-medium">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200">
+                                {consultas.length === 0 ? (
+                                    <tr><td colSpan="4" className="p-8 text-center text-slate-500">Nenhuma consulta agendada no momento.</td></tr>
+                                ) : (
+                                    consultas.map((consulta) => (
+                                        <tr key={consulta.id} className="hover:bg-slate-50 transition-colors">
+                                            <td className="p-4 text-slate-600 font-medium">{formatarDataHora(consulta.data_horario)}</td>
+                                            <td className="p-4 font-medium text-slate-900">{consulta.paciente}</td>
+                                            <td className="p-4 text-slate-600">{consulta.medico}</td>
+                                            <td className="p-4">
+                                                <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${consulta.status === 'Realizada' ? 'bg-blue-50 text-blue-700' : 'bg-yellow-50 text-yellow-700'}`}>
+                                                    {consulta.status || 'Agendada'}
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </main>
         </div>
     );
-}
+};
+
+export default Agendamentos;

@@ -1,62 +1,90 @@
-import { useState } from 'react';
+import React, { useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 
-export default function Login() {
-    
+const Login = () => {
     const [email, setEmail] = useState('');
     const [senha, setSenha] = useState('');
     const [erro, setErro] = useState('');
-    
     const navigate = useNavigate();
 
-    const fazerLogin = async (e) => {
+    const handleLogin = async (e) => {
         e.preventDefault();
-        
         try {
-            const resposta = await axios.post('http://localhost:3000/usuarios/login', {
-                email: email,
-                senha: senha
-            });
-
-            localStorage.setItem('token', resposta.data.token);
-            localStorage.setItem('papel', resposta.data.papel);
-
-            alert('Login feito com sucesso!');
-            navigate('/dashboard'); 
-
+            // Requisição conectando ao seu backend Node.js
+            const response = await axios.post('http://localhost:3000/usuarios/login', { email, senha });
+            
+            // Salvando o JWT e o Papel do usuário
+            localStorage.setItem('token', response.data.token);
+            localStorage.setItem('papel', response.data.papel);
+            
+            // Redirecionando para o painel principal
+            navigate('/dashboard');
         } catch (error) {
-            setErro('E-mail ou senha incorretos! Tente novamente.');
+            setErro(error.response?.data?.erro || 'Credenciais inválidas. Tente novamente.');
         }
     };
 
     return (
-        <div style={{ padding: '50px', maxWidth: '400px', margin: '0 auto', fontFamily: 'sans-serif' }}>
-            <h2>Login da Clínica</h2>
+        // Fundo da tela ocupando 100% da altura, centralizando o card com flexbox
+        <div className="min-h-screen flex items-center justify-center bg-slate-50">
             
-            {erro && <p style={{ color: 'red', fontWeight: 'bold' }}>{erro}</p>}
+            {/* Card principal com fundo branco, cantos arredondados e sombra suave */}
+            <div className="bg-white p-8 rounded-2xl shadow-sm border border-slate-100 w-full max-w-md">
+                
+                {/* Cabeçalho do Card */}
+                <div className="text-center mb-8">
+                    <h1 className="text-3xl font-bold text-blue-600 mb-2">MedSync</h1>
+                    <p className="text-slate-500">Faça login para gerenciar a clínica</p>
+                </div>
 
-            <form onSubmit={fazerLogin} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
-                <input
-                    type="email"
-                    placeholder="Digite seu e-mail"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                    style={{ padding: '10px', fontSize: '16px', borderRadius: '5px', border: '1px solid #ccc' }}
-                />
-                <input
-                    type="password"
-                    placeholder="Digite sua senha"
-                    value={senha}
-                    onChange={(e) => setSenha(e.target.value)}
-                    required
-                    style={{ padding: '10px', fontSize: '16px', borderRadius: '5px', border: '1px solid #ccc' }}
-                />
-                <button type="submit" style={{ padding: '12px', fontSize: '16px', cursor: 'pointer', backgroundColor: '#007BFF', color: 'white', border: 'none', borderRadius: '5px', fontWeight: 'bold' }}>
-                    Entrar
-                </button>
-            </form>
+                {/* Exibição de Erro (só aparece se a variável 'erro' tiver conteúdo) */}
+                {erro && (
+                    <div className="mb-6 p-3 bg-red-50 border border-red-200 text-red-600 rounded-lg text-sm text-center font-medium">
+                        {erro}
+                    </div>
+                )}
+
+                {/* Formulário */}
+                <form onSubmit={handleLogin} className="space-y-6">
+                    <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-2">
+                            E-mail Profissional
+                        </label>
+                        <input
+                            type="email"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            required
+                            className="w-full px-4 py-3 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                            placeholder="exemplo@clinica.com"
+                        />
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-2">
+                            Senha
+                        </label>
+                        <input
+                            type="password"
+                            value={senha}
+                            onChange={(e) => setSenha(e.target.value)}
+                            required
+                            className="w-full px-4 py-3 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                            placeholder="••••••••"
+                        />
+                    </div>
+
+                    <button
+                        type="submit"
+                        className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-lg transition-colors duration-200"
+                    >
+                        Acessar Sistema
+                    </button>
+                </form>
+            </div>
         </div>
     );
-}
+};
+
+export default Login;

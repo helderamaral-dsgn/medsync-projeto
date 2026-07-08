@@ -1,100 +1,190 @@
-import { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 
-export default function Prontuarios() {
-    const [consultaId, setConsultaId] = useState('');
-    const [queixa, setQueixa] = useState('');
-    const [diagnostico, setDiagnostico] = useState('');
-    const [prescricao, setPrescricao] = useState('');
-    const [observacoes, setObservacoes] = useState('');
-    const [mensagemReg, setMensagemReg] = useState('');
-
-    const [pacienteIdBusca, setPacienteIdBusca] = useState('');
+const Prontuarios = () => {
+    const [formData, setFormData] = useState({ consulta_id: '', queixa_principal: '', diagnostico: '', prescricao: '', observacoes: '' });
+    const [pacienteBuscaId, setPacienteBuscaId] = useState('');
     const [historico, setHistorico] = useState([]);
-    const [mensagemHist, setMensagemHist] = useState('');
-
+    const [mensagem, setMensagem] = useState({ texto: '', tipo: '' });
+    const [carregandoMeus, setCarregandoMeus] = useState(false);
+    
     const navigate = useNavigate();
+    const token = localStorage.getItem('token');
+    const papelUsuario = localStorage.getItem('papel');
 
-    const salvarProntuario = async (e) => {
+    // Se o usuário for paciente, busca automaticamente os prontuários dele
+    useEffect(() => {
+        if (!token) {
+            navigate('/');
+            return;
+        }
+
+        if (papelUsuario === 'paciente') {
+            setCarregandoMeus(true);
+            axios.get('http://localhost:3000/prontuarios/meus', {
+                headers: { Authorization: `Bearer ${token}` }
+            })
+            .then(response => {
+                setHistorico(response.data);
+                if (response.data.length === 0) setMensagem({ texto: 'Você ainda não possui laudos registrados.', tipo: 'aviso' });
+            })
+            .catch(() => setMensagem({ texto: 'Erro ao carregar seu histórico clínico.', tipo: 'erro' }))
+            .finally(() => setCarregandoMeus(false));
+        }
+    }, [navigate, token, papelUsuario]);
+
+    const handleInputChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
+
+    const handleRegistrar = async (e) => {
         e.preventDefault();
-        const token = localStorage.getItem('token');
-        
         try {
-            await axios.post('http://localhost:3000/prontuarios/registrar', {
-                consulta_id: consultaId,
-                queixa_principal: queixa,
-                diagnostico: diagnostico,
-                prescricao: prescricao,
-                observacoes: observacoes
-            }, {
+            await axios.post('http://localhost:3000/prontuarios/registrar', formData, {
                 headers: { Authorization: `Bearer ${token}` }
             });
-
-            setMensagemReg('✅ Prontuário salvo! A consulta foi finalizada.');
-            setConsultaId(''); setQueixa(''); setDiagnostico(''); setPrescricao(''); setObservacoes('');
+            setMensagem({ texto: 'Prontuário salvo com sucesso!', tipo: 'sucesso' });
+            setFormData({ consulta_id: '', queixa_principal: '', diagnostico: '', prescricao: '', observacoes: '' });
+            setTimeout(() => setMensagem({ texto: '', tipo: '' }), 4000);
         } catch (error) {
-            setMensagemReg('❌ Erro: ' + (error.response?.data?.erro || 'Acesso negado ou consulta já finalizada.'));
+            setMensagem({ texto: error.response?.data?.erro || 'Erro ao registrar prontuário.', tipo: 'erro' });
         }
     };
 
     const buscarHistorico = async (e) => {
         e.preventDefault();
-        const token = localStorage.getItem('token');
-        
         try {
-            const resposta = await axios.get(`http://localhost:3000/prontuarios/paciente/${pacienteIdBusca}`, {
+            const response = await axios.get(`http://localhost:3000/prontuarios/paciente/${pacienteBuscaId}`, {
                 headers: { Authorization: `Bearer ${token}` }
             });
-            setHistorico(resposta.data);
-            if (resposta.data.length === 0) setMensagemHist('Nenhum registro encontrado para este paciente.');
-            else setMensagemHist('');
+            setHistorico(response.data);
+            if (response.data.length === 0) setMensagem({ texto: 'Nenhum histórico encontrado para este paciente.', tipo: 'aviso' });
         } catch (error) {
-            setMensagemHist('❌ Erro ao buscar histórico.');
+            setMensagem({ texto: 'Erro ao buscar o histórico.', tipo: 'erro' });
         }
     };
 
+    const formatarData = (dataString) => {
+        if (!dataString) return '';
+        const data = new Date(dataString);
+        return isNaN(data.getTime()) ? dataString : new Intl.DateTimeFormat('pt-BR').format(data);
+    };
+
     return (
-        <div style={{ padding: '30px', fontFamily: 'sans-serif', maxWidth: '800px', margin: '0 auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h2>Área Médica - Prontuários</h2>
-                <button onClick={() => navigate('/dashboard')} style={{ padding: '10px', cursor: 'pointer' }}>
-                    Voltar ao Dashboard
-                </button>
-            </div>
-
-            <div style={{ backgroundColor: '#e2f0d9', padding: '20px', borderRadius: '8px', marginTop: '20px' }}>
-                <h3>Atender Paciente (Preencher Prontuário)</h3>
-                {mensagemReg && <p style={{ fontWeight: 'bold', color: mensagemReg.includes('✅') ? 'green' : 'red' }}>{mensagemReg}</p>}
-                
-                <form onSubmit={salvarProntuario} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    <input type="number" placeholder="ID da Consulta agendada" value={consultaId} onChange={(e) => setConsultaId(e.target.value)} required style={{ padding: '8px' }} />
-                    <textarea placeholder="Queixa Principal" value={queixa} onChange={(e) => setQueixa(e.target.value)} required style={{ padding: '8px', height: '60px' }} />
-                    <textarea placeholder="Diagnóstico" value={diagnostico} onChange={(e) => setDiagnostico(e.target.value)} style={{ padding: '8px', height: '60px' }} />
-                    <textarea placeholder="Prescrição (Remédios, exames...)" value={prescricao} onChange={(e) => setPrescricao(e.target.value)} style={{ padding: '8px', height: '60px' }} />
-                    <textarea placeholder="Observações extras" value={observacoes} onChange={(e) => setObservacoes(e.target.value)} style={{ padding: '8px', height: '60px' }} />
-                    <button type="submit" style={{ padding: '10px', backgroundColor: '#28a745', color: 'white', border: 'none', fontWeight: 'bold', cursor: 'pointer' }}>Salvar Ficha Médica</button>
-                </form>
-            </div>
-
-            <div style={{ marginTop: '40px', padding: '20px', backgroundColor: '#f8f9fa', borderRadius: '8px' }}>
-                <h3>Ver Histórico do Paciente</h3>
-                <form onSubmit={buscarHistorico} style={{ display: 'flex', gap: '10px', marginBottom: '20px' }}>
-                    <input type="number" placeholder="ID do Paciente" value={pacienteIdBusca} onChange={(e) => setPacienteIdBusca(e.target.value)} required style={{ padding: '8px', flex: 1 }} />
-                    <button type="submit" style={{ padding: '8px 15px', backgroundColor: '#17a2b8', color: 'white', border: 'none', cursor: 'pointer' }}>Buscar</button>
-                </form>
-
-                {mensagemHist && <p style={{ color: 'red' }}>{mensagemHist}</p>}
-
-                {historico.map((reg, index) => (
-                    <div key={index} style={{ borderBottom: '1px solid #ccc', paddingBottom: '15px', marginBottom: '15px' }}>
-                        <strong>Data/Hora:</strong> {reg.data_horario} | <strong>Médico:</strong> {reg.medico} <br/>
-                        <strong>Queixa:</strong> {reg.queixa_principal} <br/>
-                        <strong>Diagnóstico:</strong> {reg.diagnostico} <br/>
-                        <strong>Prescrição:</strong> {reg.prescricao}
+        <div className="min-h-screen bg-slate-50 pb-12">
+            <header className="bg-white border-b border-slate-200">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+                    <div className="flex items-center gap-4">
+                        <Link to="/dashboard" className="text-slate-400 hover:text-teal-600 transition-colors">
+                            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
+                        </Link>
+                        <h1 className="text-xl font-bold text-slate-800">
+                            {papelUsuario === 'paciente' ? 'Meus Prontuários' : 'Evolução e Prontuários'}
+                        </h1>
                     </div>
-                ))}
-            </div>
+                </div>
+            </header>
+
+            <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+                {mensagem.texto && (
+                    <div className={`p-4 rounded-xl border font-medium text-sm ${mensagem.tipo === 'sucesso' ? 'bg-green-50 border-green-200 text-green-700' : mensagem.tipo === 'aviso' ? 'bg-yellow-50 border-yellow-200 text-yellow-700' : 'bg-red-50 border-red-200 text-red-700'}`}>
+                        {mensagem.texto}
+                    </div>
+                )}
+
+                {papelUsuario === 'paciente' ? (
+                    /* ========================================================= */
+                    /* VISÃO ISOLADA DO PACIENTE (Apenas o histórico em tela cheia) */
+                    /* ========================================================= */
+                    <div className="max-w-4xl mx-auto space-y-4">
+                        {carregandoMeus ? (
+                            <p className="text-center text-slate-500 p-8">Buscando seus laudos médicos...</p>
+                        ) : historico.length > 0 ? (
+                            historico.map((registro, index) => (
+                                <div key={index} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
+                                    <div className="absolute top-0 left-0 w-2 h-full bg-teal-500"></div>
+                                    <div className="flex justify-between items-start mb-4">
+                                        <div>
+                                            <p className="text-sm text-slate-500 font-medium">Data do Atendimento</p>
+                                            <p className="font-bold text-slate-800 text-lg">{formatarData(registro.data_horario)}</p>
+                                        </div>
+                                        <div className="text-right">
+                                            <p className="text-sm text-slate-500 font-medium">Médico Responsável</p>
+                                            <p className="font-bold text-slate-700">{registro.medico}</p>
+                                        </div>
+                                    </div>
+                                    <div className="space-y-3 mt-4 pt-4 border-t border-slate-100 text-sm md:text-base bg-slate-50 p-4 rounded-xl">
+                                        <p><span className="font-semibold text-slate-900 block mb-1">Queixa Principal:</span> {registro.queixa_principal}</p>
+                                        <p><span className="font-semibold text-slate-900 block mb-1">Diagnóstico Clínico:</span> {registro.diagnostico}</p>
+                                        <p><span className="font-semibold text-slate-900 block mb-1">Prescrição Médica (Receita):</span> {registro.prescricao}</p>
+                                        {registro.observacoes && (
+                                            <p><span className="font-semibold text-slate-900 block mb-1">Observações:</span> {registro.observacoes}</p>
+                                        )}
+                                    </div>
+                                </div>
+                            ))
+                        ) : null}
+                    </div>
+                ) : (
+                    /* ========================================================= */
+                    /* VISÃO ORIGINAL DO MÉDICO / ADMIN / ATENDENTE */
+                    /* ========================================================= */
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                        <div className="lg:col-span-2 space-y-6">
+                            <section className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                                <h2 className="text-lg font-semibold text-slate-800 mb-2">Registrar Atendimento</h2>
+                                <p className="text-sm text-slate-500 mb-6">Preencha os dados clínicos para finalizar uma consulta.</p>
+                                
+                                {papelUsuario !== 'medico' && papelUsuario !== 'admin' ? (
+                                    <div className="p-6 bg-slate-50 border border-slate-200 rounded-xl text-center">
+                                        <h3 className="font-medium text-slate-900">Acesso Bloqueado</h3>
+                                        <p className="text-sm text-slate-500 mt-1">Apenas usuários com perfil de médico podem registrar prontuários.</p>
+                                    </div>
+                                ) : (
+                                    <form onSubmit={handleRegistrar} className="space-y-4">
+                                        <div><label className="block text-xs font-medium text-slate-500 mb-1">ID da Consulta</label>
+                                        <input type="number" name="consulta_id" value={formData.consulta_id} onChange={handleInputChange} required className="w-full md:w-1/3 px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-teal-500" /></div>
+                                        <div><label className="block text-xs font-medium text-slate-500 mb-1">Queixa Principal</label>
+                                        <input type="text" name="queixa_principal" value={formData.queixa_principal} onChange={handleInputChange} required className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-teal-500" /></div>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            <div><label className="block text-xs font-medium text-slate-500 mb-1">Diagnóstico (CID)</label>
+                                            <textarea name="diagnostico" value={formData.diagnostico} onChange={handleInputChange} rows="3" className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-teal-500"></textarea></div>
+                                            <div><label className="block text-xs font-medium text-slate-500 mb-1">Prescrição Médica</label>
+                                            <textarea name="prescricao" value={formData.prescricao} onChange={handleInputChange} rows="3" className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-teal-500"></textarea></div>
+                                        </div>
+                                        <div><label className="block text-xs font-medium text-slate-500 mb-1">Observações Adicionais</label>
+                                        <textarea name="observacoes" value={formData.observacoes} onChange={handleInputChange} rows="2" className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-teal-500"></textarea></div>
+                                        <div className="flex justify-end pt-2"><button type="submit" className="bg-teal-600 hover:bg-teal-700 text-white font-medium py-2.5 px-6 rounded-lg transition-colors">Salvar Prontuário</button></div>
+                                    </form>
+                                )}
+                            </section>
+                        </div>
+                        <div className="space-y-6">
+                            <section className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                                <h2 className="text-lg font-semibold text-slate-800 mb-4">Consultar Histórico</h2>
+                                <form onSubmit={buscarHistorico} className="flex gap-2">
+                                    <input type="number" value={pacienteBuscaId} onChange={(e) => setPacienteBuscaId(e.target.value)} required placeholder="ID do Paciente" className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500" />
+                                    <button type="submit" className="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg transition-colors">Buscar</button>
+                                </form>
+                            </section>
+                            {historico.length > 0 && (
+                                <div className="space-y-4">
+                                    {historico.map((registro, index) => (
+                                        <div key={index} className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm relative">
+                                            <div className="absolute top-0 left-0 w-1 h-full bg-teal-500"></div>
+                                            <p className="font-semibold text-slate-800 text-sm mb-2">{formatarData(registro.data_horario)} - Dr. {registro.medico}</p>
+                                            <div className="text-xs space-y-1 text-slate-700">
+                                                <p><span className="font-medium">Diagnóstico:</span> {registro.diagnostico}</p>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
+            </main>
         </div>
     );
-}
+};
+
+export default Prontuarios;
